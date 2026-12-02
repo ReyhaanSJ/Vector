@@ -28,8 +28,8 @@ STEPS = [
                    if sys.platform == "darwin" else "")),
     ("Keep it", "iPhone: tap Share, then Add to Home Screen. Android: menu, then Add to "
                 "Home screen. VECTOR Remote now opens like an app."),
-    ("Use it", "See this screen live. Tap to click, drag to scroll, type, or ask VECTOR. "
-               "Stop ends anything at once."),
+    ("Use it", "See this screen live. Tap to click, drag to scroll, pinch to zoom, type, or "
+               "ask VECTOR. Stop ends anything at once."),
 ]
 
 
@@ -37,8 +37,9 @@ class PairingWindow:
     def __init__(self, master, url: str, reset: bool = False, on_off: Callable[[], None] | None = None,
                  on_close: Callable[[], None] | None = None):
         import tkinter as tk
+        from urllib.parse import urlparse
 
-        from vector.remote import qr_png
+        from vector.remote import qr_png, tailscale_address
 
         self.on_off = on_off
         self.on_close = on_close
@@ -74,10 +75,24 @@ class PairingWindow:
 
         row = tk.Frame(body, bg=BG)
         row.pack(fill="x", pady=(18, 8))
-        card = tk.Frame(row, bg="#FFFFFF", padx=10, pady=10)
-        card.pack(side="left", anchor="n")
-        self._qr = tk.PhotoImage(data=base64.b64encode(qr_png(url, scale=6)).decode())
-        tk.Label(card, image=self._qr, bg="#FFFFFF", bd=0).pack()
+        left = tk.Frame(row, bg=BG)
+        left.pack(side="left", anchor="n")
+        card = tk.Frame(left, bg="#FFFFFF", padx=10, pady=10)
+        card.pack()
+        away = tailscale_address()
+        parsed = urlparse(url)
+        self.away_url = parsed._replace(netloc=f"{away}:{parsed.port}").geturl() if away else None
+        self._qrs = [tk.PhotoImage(data=base64.b64encode(qr_png(u, scale=6)).decode())
+                     for u in (url, self.away_url) if u]
+        self._qr_image = tk.Label(card, image=self._qrs[0], bg="#FFFFFF", bd=0)
+        self._qr_image.pack()
+        self.showing_away = False
+        self._switch = None
+        if self.away_url:  # Tailscale is on: offer the away-from-home code too
+            self._switch = tk.Label(left, text="Away from home? Show the Tailscale code", bg=BG,
+                                    fg=ACCENT, font=(ui, fsize(9), "underline"), cursor="hand2")
+            self._switch.pack(pady=(8, 0))
+            self._switch.bind("<Button-1>", lambda e: self.show_away(not self.showing_away))
 
         steps = tk.Frame(row, bg=BG, padx=22)
         steps.pack(side="left", fill="both", expand=True)
@@ -104,18 +119,12 @@ class PairingWindow:
         self.link.insert(0, url)
         self.link.configure(state="readonly")
         self.link.pack(fill="x")
-        from urllib.parse import urlparse
-
-        from vector.remote import tailscale_address
-
-        away = tailscale_address()
-        if away:
-            parsed = urlparse(url)
+        if self.away_url:
             tk.Label(link, text="Away from home, with Tailscale on both:", bg=PANEL, fg=MUTED,
                      font=(ui, fsize(9))).pack(anchor="w", pady=(6, 0))
             far = tk.Entry(link, bg=PANEL, fg=TEXT, relief="flat", font=(mono, fsize(9)),
                            readonlybackground=PANEL, highlightthickness=0)
-            far.insert(0, parsed._replace(netloc=f"{away}:{parsed.port}").geturl())
+            far.insert(0, self.away_url)
             far.configure(state="readonly")
             far.pack(fill="x")
         tk.Label(body, text="Anyone with this code can see and use this computer. Only scan it "
@@ -136,6 +145,15 @@ class PairingWindow:
         win.geometry(f"+{x}+{y}")
         win.lift()
         win.focus_force()
+
+    def show_away(self, away: bool) -> None:
+        """Swap the QR code between the home Wi-Fi link and the Tailscale (away from home) one."""
+        if not self.away_url:
+            return
+        self.showing_away = away
+        self._qr_image.configure(image=self._qrs[1 if away else 0])
+        self._switch.configure(text="Show the home Wi-Fi code" if away else
+                               "Away from home? Show the Tailscale code")
 
     def turn_off(self) -> None:
         if self.on_off:

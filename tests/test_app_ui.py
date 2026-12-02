@@ -337,6 +337,7 @@ def test_phone_pairing_window(tmp_path, monkeypatch):
         assert app.remote is not None and app.remote.running and app._pairing is not None
         assert app.remote.key in app._pairing.link.get()
         _screenshot_window(app._pairing.win, "phone-pairing.png")
+        assert app._pairing.away_url is None                    # no Tailscale here
         old = app.remote.key
         _type(app, "/phone reset")
         pump(app, 0.3)
@@ -361,3 +362,26 @@ def _screenshot_window(win, name):
     os.makedirs(folder, exist_ok=True)
     ImageGrab.grab(bbox=(x, y, x + win.winfo_width(), y + win.winfo_height())).save(
         os.path.join(folder, name))
+
+
+def test_phone_pairing_window_offers_the_tailscale_code(tmp_path, monkeypatch):
+    from vector import remote
+
+    monkeypatch.setattr(remote, "STATE_FILE", tmp_path / "remote.json")
+    monkeypatch.setattr(remote, "PORT", 0)
+    monkeypatch.setattr(remote, "tailscale_address", lambda: "100.88.1.2")
+    app = make_app()
+    try:
+        _type(app, "/phone")
+        pump(app, 0.5)
+        pairing = app._pairing
+        assert pairing.away_url.startswith("http://100.88.1.2:") and app.remote.key in pairing.away_url
+        assert len(pairing._qrs) == 2 and not pairing.showing_away
+        pairing.show_away(True)
+        pump(app, 0.2)
+        assert pairing.showing_away and str(pairing._qr_image.cget("image")) == str(pairing._qrs[1])
+        _screenshot_window(pairing.win, "phone-pairing-tailscale.png")
+        pairing.show_away(False)
+        assert str(pairing._qr_image.cget("image")) == str(pairing._qrs[0])
+    finally:
+        close(app)

@@ -67,7 +67,8 @@ by the summon bar. Requests typed on the computer show up on the phone too.
 The phone and computer must be on the same network. To use VECTOR Remote from anywhere, install
 the free [Tailscale](https://tailscale.com) app on both and sign in with the same account. Then
 type `/phone` again: the QR window shows a second link, **"Away from home, with Tailscale on
-both"**. Open that link on your phone (Tailscale on) and add it to your Home Screen too. VECTOR
+both"**. Click **Away from home? Show the Tailscale code** under the QR code and scan that one
+(Tailscale on), then add it to your Home Screen too. VECTOR
 treats Tailscale addresses as your own network; nothing is opened to the internet.
 
 ## Troubleshooting
