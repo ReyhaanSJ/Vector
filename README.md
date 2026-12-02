@@ -288,7 +288,7 @@ the screen (asks once per request)**.
 |---|---|
 | **Apps & web** | open any app (including Microsoft Store apps) · close an app ⚠ · list running apps · open a website · open a search in your browser |
 | **Internet** | search the web and read results · read any web page · download a file ⚠ |
-| **Files** | list a folder · find files · open a file or folder · read a text file · create a folder · write a file ⚠ · move / rename ⚠ · delete ⚠ · tidy a folder into Images/Documents/… ⚠ |
+| **Files** | list a folder · find files · open a file or folder · read a text file · create a folder · write a file ⚠ · move / rename ⚠ · delete ⚠ (to the Recycle Bin, so it can be restored) · tidy a folder into Images/Documents/… ⚠ |
 | **Screen** | look at the screen 🖥 · click 🖥 · move the mouse 🖥 · scroll 🖥 · drag 🖥 · type text 🖥 · keyboard shortcuts 🖥 |
 | **System** | battery / CPU / memory / disk · time and date · volume · lock screen · screenshot · shut down / restart / sleep ⚠ · run a command ⚠ (PowerShell on Windows, the shell on a Mac) |
 | **Windows only** | dark/light mode · screen brightness · open any Settings page · Wi-Fi status · show desktop · empty Recycle Bin ⚠ |
@@ -397,7 +397,7 @@ shortcut, screen) are covered in [docs/macos.md](docs/macos.md#troubleshooting).
 | "Can't reach the free local AI" | Start the **Ollama** app from the Start Menu. |
 | "Ollama doesn't have 'model'" | Run `ollama pull <model name>` with the name it shows. |
 | "The free model is busy" / "daily limit" | Free cloud models are shared. Wait, or switch: `vector --set provider=ollama`. |
-| "Claude needs an API key" | `setx ANTHROPIC_API_KEY "sk-ant-..."`, then restart VECTOR. |
+| "Claude needs an API key" / "rejected the API key" | Run `vector --set-key claude` (or `vector --set-key openrouter`) and paste the key. It's checked first, then saved. Restart VECTOR. |
 | Clicks land in the wrong place | Tell us your display scaling (Settings → Display) in an issue. |
 | Blank or old icon | Restart the laptop to refresh Windows' icon cache; re-pin if you'd pinned VECTOR. |
 | Voice failed to install | Run setup again (it uses its own Python 3.13 for voice). |

@@ -9,6 +9,7 @@
     vector --app                background app: summon bar + say "Vector, ..." anywhere
     vector --startup on         start the VECTOR app when you log in (Windows and macOS)
     vector --phone              use VECTOR and see this screen from your phone (VECTOR Remote)
+    vector --set-key openrouter paste a new OpenRouter (or: claude) key; it's checked, then saved
 """
 
 from __future__ import annotations
@@ -126,6 +127,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--guide", action="store_true", help="show the illustrated guide")
     p.add_argument("--phone", action="store_true",
                    help="use VECTOR from your phone: shows the QR code to scan (VECTOR Remote)")
+    p.add_argument("--set-key", metavar="AI", choices=["openrouter", "claude", "anthropic"],
+                   help="paste a new API key for openrouter or claude: it's checked, then saved")
     p.add_argument("--uninstall", action="store_true", help="remove VECTOR (you can keep your data)")
     p.add_argument("--set", metavar="KEY=VALUE", action="append",
                    help="save a setting, e.g. --set model=qwen2.5:7b or --set user_name=Ray")
@@ -162,7 +165,7 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
 
     if args.set:
-        from vector.config import set_config_value
+        from vector.config import ConfigError, set_config_value
 
         for item in args.set:
             key, sep, value = item.partition("=")
@@ -173,6 +176,9 @@ def main(argv: list[str] | None = None) -> int:
                 path = set_config_value(key.strip(), value.strip())
             except KeyError as exc:
                 print(f"{RED}{exc.args[0]}{RESET}")
+                return 1
+            except ConfigError as exc:
+                print(f"{RED}Not saved: {exc}{RESET}")
                 return 1
             print(f"Saved {key.strip()} = {value.strip()}  ({path})")
         return 0
@@ -199,6 +205,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.phone:
         return pair_phone()
 
+    if args.set_key:
+        return set_key(args.set_key)
+
     if args.uninstall:
         return uninstall_from_terminal()
 
@@ -214,6 +223,8 @@ def main(argv: list[str] | None = None) -> int:
         return prepare_voice()
 
     config = load_config()
+    for problem in config.problems:
+        print(f"{YELLOW}Settings: {problem}{RESET}")
     if args.provider:
         config.provider = args.provider
     if args.model:
@@ -269,6 +280,44 @@ def pair_phone() -> int:
     say("Open the VECTOR app (it serves your phone), then scan this with your phone's Camera:")
     print(f"  {url}\n")
     say("Your phone must be on the same Wi-Fi. iPhone: Share > Add to Home Screen to keep it.")
+
+
+def set_key(provider: str) -> int:
+    """Paste a key; check it with the AI service; save it where VECTOR's app finds it."""
+    import getpass
+
+    from vector import keys
+    from vector.config import set_config_value
+
+    name, _, where = keys.PROVIDERS[provider]
+    say(f"Get a key at {where}.")
+    try:
+        key = keys.clean(getpass.getpass("Paste your key (it stays hidden), then press Enter: "))
+    except (EOFError, KeyboardInterrupt):
+        print()
+        return 1
+    if not key:
+        error("No key pasted. Nothing changed.")
+        return 1
+    warning = keys.wrong_kind("claude" if provider == "anthropic" else provider, key)
+    if warning:
+        error(warning)
+    check = keys.check_openrouter if provider == "openrouter" else keys.check_claude
+    ok, info = check(key)
+    if ok is False:
+        error(info + " Nothing was saved. Copy the key again and retry.")
+        return 1
+    if ok is None:
+        say(f"Couldn't check the key right now ({info}); saving it anyway.")
+    try:
+        place = keys.save(name, key)
+    except Exception as exc:
+        error(str(exc))
+        return 1
+    set_config_value("provider", "openrouter" if provider == "openrouter" else "anthropic")
+    say(f"Key works and is saved in {place}. VECTOR now uses "
+        f"{'OpenRouter' if provider == 'openrouter' else 'Claude'}.")
+    say("Quit VECTOR and open it again so it picks up the new key.")
     return 0
 
 

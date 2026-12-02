@@ -18,7 +18,12 @@ from collections.abc import Callable
 
 from vector import __version__
 from vector.config import Config, load_config
-from vector.ui import ACCENT, AMBER, SummonBar, describe_step  # noqa: F401  (describe_step re-exported)
+from vector.ui import (  # noqa: F401  (describe_step re-exported)
+    ACCENT,
+    AMBER,
+    SummonBar,
+    describe_step,
+)
 
 log = logging.getLogger("vector.app")
 
@@ -833,6 +838,9 @@ def main(argv: list[str] | None = None) -> int:
         except Exception:
             pass
         return 1
+    for problem in config.problems:  # e.g. a typo in config.toml: say so instead of failing
+        log.warning("settings: %s", problem)
+        app.notify(problem)
     handlers = {"quit": app.quit, "voice": lambda: None, "phone": app.open_phone_pairing}
     server = InstanceServer(lambda msg: app.ui(handlers.get(msg, app.bar.show)))
     server.start()
