@@ -274,8 +274,8 @@ the house. No App Store needed:
 2. Scan it with your phone's Camera (same Wi-Fi as the computer). If the firewall asks, click **Allow**.
 3. iPhone: **Share → Add to Home Screen**. Android: **⋮ → Add to Home screen**.
 
-Tap the picture to click, hold to right-click, drag to scroll, use **⌨ Type** to type, or ask VECTOR
-at the bottom (your keyboard's 🎤 lets you talk). Allow / Deny and **Stop** work on the phone too.
+Tap the picture to click, hold to right-click, drag to scroll, pinch to zoom in, use **⌨ Type** to
+type, **Copy**/**Paste** shortcuts, see what's copied on the computer, or ask VECTOR at the bottom (your keyboard's 🎤 lets you talk). Allow / Deny and **Stop** work on the phone too.
 Only phones that scanned your QR code can connect, and only from your own network. Turn it off with
 `/phone off`. Everything else: **[docs/phone.md](docs/phone.md)**.
 

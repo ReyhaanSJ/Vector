@@ -32,9 +32,12 @@ Now **VECTOR** is on your Home Screen. Open it any time VECTOR is running on you
 | **Click** | Tap anywhere on the picture. Tap twice quickly to double-click. |
 | **Right-click** | Hold your finger down for half a second. |
 | **Scroll** | Drag up or down on the picture. |
+| **Zoom in** | Pinch with two fingers to zoom in on small things (up to 5×). While zoomed, drag with one finger to move around; taps still click exactly where your finger is. Tap **Reset** (top left) to zoom back out. |
 | **Look without clicking** | Tap **👁 View**, so taps don't click anything. |
 | **Type on the computer** | Tap **⌨ Type**, write your text, then **Type** (or **Type + Enter**). |
 | **Keys** | **Esc**, **Enter**, **⌫**, **Tab**, arrows, play/pause and volume, in the row under the picture (swipe it sideways for more). |
+| **Shortcuts** | **Copy**, **Paste**, **Undo**, **Select all**, **Switch app** and **Start** (**Spotlight** on a Mac) in the same row. They use Ctrl on Windows and ⌘ on a Mac by themselves. |
+| **Get copied text** | Copy something on the computer, then tap **📋 Copied text** on the phone to see it, and **Copy to this phone** to paste it into any phone app. |
 | **Bigger picture** | Turn your phone sideways, or tap **⤢ Big**. |
 | **Ask VECTOR** | Type in **Ask VECTOR to do something...** at the bottom and tap the arrow. To talk instead, tap the **🎤** on your phone's keyboard. |
 | **Allow / Deny** | Risky actions ask on the phone, just like the bar does on the computer. |
@@ -76,5 +79,6 @@ treats Tailscale addresses as your own network; nothing is opened to the interne
 | "This link isn't paired" | Someone used `/phone reset`. Scan the new QR code. |
 | The screen is black or only shows the wallpaper (Mac) | Allow **Screen & System Audio Recording** for VECTOR in System Settings → Privacy & Security, then reopen VECTOR. |
 | Taps don't click (Mac) | Allow **Accessibility** for VECTOR in System Settings → Privacy & Security, then reopen VECTOR. |
-| The picture is slow | Move closer to the Wi-Fi router. The picture updates up to about 7 times a second. |
+| The picture is slow | Move closer to the Wi-Fi router. The picture updates up to about 7 times a second; when nothing on the screen changes, VECTOR doesn't send it again, to save your Wi-Fi and battery. |
+| "Copy to this phone" doesn't copy | Some phones don't allow it on a plain-http page. Hold your finger on the text, tap **Select All**, then **Copy**. |
 | Port already in use | Another copy of VECTOR is running. Quit it (tray icon → Quit), then type `/phone`. |

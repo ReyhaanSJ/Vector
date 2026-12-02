@@ -37,6 +37,9 @@ class FakeDesktop:
     def keys(self, combo):
         self.did.append(("keys", combo))
 
+    def clipboard(self):
+        return getattr(self, "copied", "")
+
 
 class FakeBridge:
     def __init__(self):
@@ -193,3 +196,36 @@ def test_tailscale_address_is_found(monkeypatch):
     assert remote.tailscale_address() == "100.88.1.2"
     monkeypatch.setattr(psutil, "net_if_addrs", lambda: {"Wi-Fi": fake["Wi-Fi"]})
     assert remote.tailscale_address() is None
+
+
+def test_an_unchanged_screen_is_not_sent_again(server):
+    status, headers, jpeg = call(server, "/api/screen")
+    frame = headers["X-Frame"]
+    assert status == 200 and jpeg and len(frame) == 16
+    status, headers, body = call(server, f"/api/screen?last={frame}")
+    assert status == 204 and body == b""                     # the phone keeps its picture...
+    assert headers["X-Mouse"] == "0.5,0.25"                  # ...but still learns where the mouse is
+    assert call(server, "/api/screen?last=0123456789abcdef")[0] == 200
+
+
+def test_zoomed_in_phone_gets_a_sharper_picture(server):
+    call(server, "/api/screen?w=99999")
+    assert server.desktop.did[-1][1] == remote.MAX_SCREEN_WIDTH
+    call(server, "/api/screen?w=99999&zoom=1")
+    assert server.desktop.did[-1][1] == remote.MAX_ZOOMED_WIDTH
+
+
+def test_phone_can_read_the_computers_clipboard(server):
+    assert call(server, "/api/clipboard")[2] == {"text": "", "cut": False}
+    server.desktop.copied = "https://example.com/a-long-link"
+    assert call(server, "/api/clipboard")[2] == {"text": server.desktop.copied, "cut": False}
+    server.desktop.copied = "x" * (remote.MAX_CLIPBOARD + 5)
+    got = call(server, "/api/clipboard")[2]
+    assert got["cut"] and len(got["text"]) == remote.MAX_CLIPBOARD
+    assert call(server, "/api/clipboard", key="wrong")[0] == 401
+
+
+def test_shortcut_keys_are_allowed():
+    for combo in (["ctrl", "c"], ["command", "v"], ["alt", "tab"], ["command", "tab"],
+                  ["command", "space"], ["win"], ["ctrl", "a"], ["ctrl", "z"]):
+        assert all(k in remote.ALLOWED_KEYS for k in combo), combo

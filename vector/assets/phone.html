@@ -41,7 +41,8 @@
   /* -- the live screen -- */
   #screenWrap { position: relative; flex: none; background: #000; touch-action: none;
     user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overflow: hidden; }
-  #screen { display: block; width: 100%; height: auto; min-height: 120px; pointer-events: none; }
+  #screen { display: block; width: 100%; height: auto; min-height: 120px; pointer-events: none;
+    transform-origin: 0 0; }
   #cursor { position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%;
     border: 2px solid var(--accent); box-shadow: 0 0 0 2px rgba(0,0,0,.55); pointer-events: none; }
   .ripple { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%;
@@ -52,6 +53,9 @@
     padding: 20px; text-align: center; color: var(--muted); font-size: 14px; pointer-events: none; }
   #fps { position: absolute; right: 8px; top: 8px; font-size: 11px; color: var(--muted);
     background: rgba(11,16,22,.75); padding: 2px 7px; border-radius: 8px; pointer-events: none; }
+
+  #zoom { position: absolute; left: 8px; top: 8px; font-size: 12px; font-weight: 600; color: var(--accent);
+    background: rgba(11,16,22,.85); border: 1px solid var(--accent); padding: 4px 10px; border-radius: 10px; }
 
   /* -- buttons under the screen -- */
   .keys { display: flex; gap: 8px; padding: 10px 12px; overflow-x: auto; flex: none;
@@ -104,6 +108,7 @@
   .sheet > div { width: 100%; background: var(--panel); border-radius: 20px 20px 0 0;
     padding: 18px 16px calc(var(--bottom) + 16px); }
   .sheet textarea { width: 100%; margin: 10px 0; }
+  #clipText { max-height: 40vh; min-height: 90px; font-size: 15px; }
   .primary { flex: 1; background: var(--accent); color: var(--bg); font-weight: 700; padding: 12px; border-radius: 12px; }
   .secondary { flex: 1; border: 1px solid var(--line); padding: 12px; border-radius: 12px; }
 
@@ -147,10 +152,12 @@
     <div id="cursor" class="hidden"></div>
     <div id="screenNote">Loading your screen...</div>
     <div id="fps" class="hidden"></div>
+    <button id="zoom" class="hidden" aria-label="Zoom out">2&#215; &#183; Reset</button>
   </div>
   <div class="keys" id="keys">
     <button class="key" id="viewOnly" title="Look without clicking">&#128065; View</button>
     <button class="key" id="typeBtn">&#9000; Type</button>
+    <button class="key" id="clipBtn" title="See the text copied on your computer">&#128203; Copied text</button>
     <button class="key" data-keys="esc">Esc</button>
     <button class="key" data-keys="enter">Enter</button>
     <button class="key" data-keys="backspace">&#9003;</button>
@@ -159,6 +166,12 @@
     <button class="key" data-keys="down">&#8595;</button>
     <button class="key" data-keys="left">&#8592;</button>
     <button class="key" data-keys="right">&#8594;</button>
+    <button class="key" data-keys="mod+c">Copy</button>
+    <button class="key" data-keys="mod+v">Paste</button>
+    <button class="key" data-keys="mod+z">Undo</button>
+    <button class="key" data-keys="mod+a">Select all</button>
+    <button class="key" data-keys="switch">Switch app</button>
+    <button class="key" data-keys="launcher" id="launcherKey">Start</button>
     <button class="key" data-keys="playpause">&#9199;</button>
     <button class="key" data-keys="volumedown">Vol &#8722;</button>
     <button class="key" data-keys="volumeup">Vol +</button>
@@ -167,7 +180,7 @@
 </div>
 
 <main id="chat">
-  <div class="hint" id="hint">Tap the screen to click, hold to right-click, drag to scroll.<br>
+  <div class="hint" id="hint">Tap the screen to click, hold to right-click, drag to scroll, pinch to zoom in.<br>
     Or ask VECTOR below. Use your keyboard's &#127908; to talk instead of typing.</div>
 </main>
 
@@ -192,6 +205,18 @@
       <button class="secondary" id="typeCancel">Cancel</button>
       <button class="secondary" id="typeEnter">Type + Enter</button>
       <button class="primary" id="typeSend">Type</button>
+    </div>
+  </div>
+</div>
+
+<div class="sheet hidden" id="clipSheet">
+  <div>
+    <div class="label">COPIED ON YOUR COMPUTER</div>
+    <div style="color:var(--muted);font-size:13px" id="clipNote">The text on your computer's clipboard.</div>
+    <textarea id="clipText" rows="4" readonly></textarea>
+    <div class="row">
+      <button class="secondary" id="clipClose">Close</button>
+      <button class="primary" id="clipCopy">Copy to this phone</button>
     </div>
   </div>
 </div>
@@ -249,15 +274,18 @@
 
   // -- the live screen ---------------------------------------------------------------------
   const img = $("screen");
-  let frames = 0, lastFps = performance.now(), previousUrl = null;
+  let frames = 0, lastFps = performance.now(), previousUrl = null, lastFrame = "";
   async function screenLoop() {
     for (;;) {
       if (document.hidden) { await sleep(600); continue; }
       const started = performance.now();
       try {
         const big = document.body.classList.contains("big");
-        const width = Math.min(1600, Math.max(480, Math.round((img.clientWidth || 400) * (devicePixelRatio || 2))));
-        const res = await api(`/api/screen?w=${width}&q=${big ? 70 : 60}`);
+        const zoomed = view.scale > 1.05;
+        const width = Math.min(zoomed ? 2560 : 1600, Math.max(480,
+          Math.round((img.clientWidth || 400) * (devicePixelRatio || 2) * view.scale)));
+        const res = await api(`/api/screen?w=${width}&q=${big || zoomed ? 70 : 60}` +
+                              `${zoomed ? "&zoom=1" : ""}&last=${lastFrame}`);
         if (!res.ok) {
           const data = await res.json().catch(() => ({}));
           $("screenNote").textContent = data.error || "Can't see the screen right now.";
@@ -266,19 +294,15 @@
           continue;
         }
         const mouse = (res.headers.get("X-Mouse") || "").split(",").map(Number);
-        const url = URL.createObjectURL(await res.blob());
-        img.src = url;
-        if (previousUrl) URL.revokeObjectURL(previousUrl);
-        previousUrl = url;
-        $("screenNote").classList.add("hidden");
-        if (mouse.length === 2 && !isNaN(mouse[0])) {
-          const a = drawn(), c = $("cursor");
-          if (a) {
-            c.classList.remove("hidden");
-            c.style.left = (a.x + mouse[0] * a.w) + "px";
-            c.style.top = (a.y + mouse[1] * a.h) + "px";
-          }
+        if (res.status !== 204) {          // 204: the screen hasn't changed, keep the picture
+          lastFrame = res.headers.get("X-Frame") || "";
+          const url = URL.createObjectURL(await res.blob());
+          img.src = url;
+          if (previousUrl) URL.revokeObjectURL(previousUrl);
+          previousUrl = url;
         }
+        $("screenNote").classList.add("hidden");
+        if (mouse.length === 2 && !isNaN(mouse[0])) { mouseAt = mouse; placeCursor(); }
         if (!state.connected) setStatus(true, state.name ? "Connected to " + state.name : "Connected");
         frames++;
         const now = performance.now();
@@ -325,12 +349,58 @@
     setTimeout(() => r.remove(), 500);
   }
 
-  let touch = null;
+  // -- zooming in: pinch with two fingers; drag to move around while zoomed --------------------
+  const view = { scale: 1, tx: 0, ty: 0 };
+  function paintView() {
+    const w = img.offsetWidth, h = img.offsetHeight;
+    view.scale = Math.max(1, Math.min(view.scale, 5));
+    if (view.scale < 1.03) { view.scale = 1; view.tx = 0; view.ty = 0; }
+    view.tx = Math.min(0, Math.max(view.tx, w - w * view.scale));
+    view.ty = Math.min(0, Math.max(view.ty, h - h * view.scale));
+    img.style.transform = view.scale === 1 ? "" :
+      `translate(${view.tx}px, ${view.ty}px) scale(${view.scale})`;
+    $("zoom").classList.toggle("hidden", view.scale === 1);
+    $("zoom").innerHTML = view.scale.toFixed(1).replace(/\.0$/, "") + "&#215; &#183; Reset";
+    placeCursor();
+  }
+  function resetView() { view.scale = 1; paintView(); }
+  // A finger's place relative to the picture's own (unzoomed) top-left corner.
+  function local(ev) {
+    const box = wrap.getBoundingClientRect();
+    return { x: ev.clientX - box.left - img.offsetLeft, y: ev.clientY - box.top - img.offsetTop };
+  }
+  let mouseAt = null;
+  function placeCursor() {
+    const a = drawn(), c = $("cursor");
+    if (!a || !mouseAt) return;
+    c.classList.remove("hidden");
+    c.style.left = (a.x + mouseAt[0] * a.w) + "px";
+    c.style.top = (a.y + mouseAt[1] * a.h) + "px";
+  }
+
+  let touch = null, pinch = null;
+  const fingers = new Map();
   const wrap = $("screenWrap");
+  $("zoom").addEventListener("pointerdown", (ev) => ev.stopPropagation());
+  $("zoom").addEventListener("click", resetView);
+  function startPinch() {
+    const [a, b] = [...fingers.values()];
+    pinch = { dist: Math.hypot(a.x - b.x, a.y - b.y) || 1, mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+              scale: view.scale, tx: view.tx, ty: view.ty };
+  }
   wrap.addEventListener("pointerdown", (ev) => {
-    if (state.viewOnly) return;
+    fingers.set(ev.pointerId, local(ev));
+    if (fingers.size === 2) {               // a second finger: it's a pinch, not a click
+      if (touch) clearTimeout(touch.timer);
+      touch = null;
+      startPinch();
+      return;
+    }
+    if (fingers.size > 2 || pinch) return;
     const p = spot(ev);
-    touch = { x: ev.clientX, y: ev.clientY, p, moved: false, scrolled: 0, long: false };
+    touch = { x: ev.clientX, y: ev.clientY, p, moved: false, scrolled: 0, long: false,
+              tx: view.tx, ty: view.ty, viewOnly: state.viewOnly };
+    if (state.viewOnly) return;
     touch.timer = setTimeout(() => {
       if (!touch || touch.moved || !touch.p) return;
       touch.long = true;
@@ -340,38 +410,72 @@
     }, 550);
   });
   wrap.addEventListener("pointermove", (ev) => {
+    if (!fingers.has(ev.pointerId)) return;
+    fingers.set(ev.pointerId, local(ev));
+    if (pinch && fingers.size === 2) {
+      const [a, b] = [...fingers.values()];
+      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      const scale = Math.max(1, Math.min(pinch.scale * Math.hypot(a.x - b.x, a.y - b.y) / pinch.dist, 5));
+      // keep the spot that was between the fingers under the fingers
+      const cx = (pinch.mid.x - pinch.tx) / pinch.scale, cy = (pinch.mid.y - pinch.ty) / pinch.scale;
+      view.scale = scale; view.tx = mid.x - cx * scale; view.ty = mid.y - cy * scale;
+      paintView();
+      return;
+    }
     if (!touch) return;
-    const dy = ev.clientY - touch.y;
-    if (!touch.moved && Math.hypot(ev.clientX - touch.x, dy) > 12) touch.moved = true;
-    if (touch.moved) {
+    const dx = ev.clientX - touch.x, dy = ev.clientY - touch.y;
+    if (!touch.moved && Math.hypot(dx, dy) > 12) touch.moved = true;
+    if (!touch.moved) return;
+    if (view.scale > 1) {                   // zoomed in: dragging moves around the picture
+      view.tx = touch.tx + dx; view.ty = touch.ty + dy;
+      paintView();
+    } else if (!touch.viewOnly) {           // otherwise dragging scrolls the computer
       const steps = Math.trunc((dy - touch.scrolled) / 28);
       if (steps) { touch.scrolled += steps * 28; post("/api/scroll", { steps }); }
     }
   });
-  const end = () => {
+  const end = (ev) => {
+    fingers.delete(ev.pointerId);
+    if (pinch) {
+      if (fingers.size === 0) pinch = null;  // wait for every finger to lift before clicking again
+      return;
+    }
     if (!touch) return;
     clearTimeout(touch.timer);
-    if (!touch.moved && !touch.long && touch.p) {
+    if (!touch.moved && !touch.long && touch.p && !touch.viewOnly) {
       ripple(touch.p, false);
       post("/api/click", { x: touch.p.x, y: touch.p.y, button: "left" });
     }
     touch = null;
   };
   wrap.addEventListener("pointerup", end);
-  wrap.addEventListener("pointercancel", () => { if (touch) clearTimeout(touch.timer); touch = null; });
+  wrap.addEventListener("pointercancel", (ev) => {
+    fingers.delete(ev.pointerId);
+    if (fingers.size === 0) pinch = null;
+    if (touch) clearTimeout(touch.timer);
+    touch = null;
+  });
+  addEventListener("resize", () => paintView());
   wrap.addEventListener("contextmenu", (ev) => ev.preventDefault());
 
   // -- keys, typing, big view --
+  // Shortcuts use Ctrl on Windows and Linux, and Command on a Mac.
+  function combo(name) {
+    const mac = state.system === "Darwin";
+    if (name === "switch") return mac ? ["command", "tab"] : ["alt", "tab"];
+    if (name === "launcher") return mac ? ["command", "space"] : ["win"];
+    return name.split("+").map((k) => (k === "mod" ? (mac ? "command" : "ctrl") : k));
+  }
   document.querySelectorAll("[data-keys]").forEach((b) =>
-    b.addEventListener("click", () => post("/api/keys", { keys: b.dataset.keys.split("+") })));
+    b.addEventListener("click", () => post("/api/keys", { keys: combo(b.dataset.keys) })));
   $("viewOnly").addEventListener("click", () => {
     state.viewOnly = !state.viewOnly;
     $("viewOnly").classList.toggle("on", state.viewOnly);
     $("viewOnly").innerHTML = state.viewOnly ? "&#128065; Viewing only" : "&#128065; View";
   });
-  $("bigBtn").addEventListener("click", () => document.body.classList.toggle("big"));
+  $("bigBtn").addEventListener("click", () => { document.body.classList.toggle("big"); resetView(); });
   const landscape = matchMedia("(orientation: landscape) and (max-height: 500px)");
-  const fit = () => document.body.classList.toggle("big", landscape.matches);
+  const fit = () => { document.body.classList.toggle("big", landscape.matches); resetView(); };
   landscape.addEventListener ? landscape.addEventListener("change", fit) : landscape.addListener(fit);
   fit();
 
@@ -386,6 +490,34 @@
     $("typeText").value = "";
   }
   $("typeSend").addEventListener("click", () => typeOut(false));
+
+  // -- the computer's clipboard, on the phone --
+  const clipSheet = $("clipSheet");
+  $("clipBtn").addEventListener("click", async () => {
+    let data = {};
+    try { data = await (await api("/api/clipboard")).json(); } catch (e) { return; }
+    if (data.error) { toast(data.error); return; }
+    $("clipText").value = data.text || "";
+    $("clipNote").textContent = !data.text ? "Nothing is copied on your computer right now." :
+      data.cut ? "The start of the text copied on your computer (it's very long)." :
+      "The text copied on your computer.";
+    $("clipCopy").textContent = "Copy to this phone";
+    clipSheet.classList.remove("hidden");
+  });
+  $("clipClose").addEventListener("click", () => clipSheet.classList.add("hidden"));
+  $("clipCopy").addEventListener("click", async () => {
+    const box = $("clipText"), text = box.value;
+    if (!text) return;
+    let ok = false;
+    try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {}
+    if (!ok) {                              // plain http: the old way still works on most phones
+      box.removeAttribute("readonly");
+      box.focus(); box.setSelectionRange(0, text.length);
+      try { ok = document.execCommand("copy"); } catch (e) {}
+      box.setAttribute("readonly", "");
+    }
+    $("clipCopy").textContent = ok ? "Copied" : "Select the text, then Copy";
+  });
   $("typeEnter").addEventListener("click", () => typeOut(true));
 
   // -- asking VECTOR ------------------------------------------------------------------------
@@ -423,7 +555,7 @@
     $("send").disabled = !!s.busy;
     if (!s.request && !s.reply) {
       const hint = el("div", "hint");
-      hint.innerHTML = "Tap the screen to click, hold to right-click, drag to scroll.<br>" +
+      hint.innerHTML = "Tap the screen to click, hold to right-click, drag to scroll, pinch to zoom in.<br>" +
         "Or ask VECTOR below. Use your keyboard's &#127908; to talk instead of typing.";
       chat.replaceChildren(hint);
       return;
@@ -486,6 +618,8 @@
       if (res.ok) {
         const hello = await res.json();
         state.name = hello.name;
+        state.system = hello.system;
+        if (hello.system === "Darwin") $("launcherKey").textContent = "Spotlight";
         setStatus(true, "Connected to " + hello.name);
       }
     } catch (e) {

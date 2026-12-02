@@ -34,6 +34,8 @@ JPEG = buf.getvalue()
 
 
 class Desk(FakeDesktop):
+    copied = "hello from the computer"
+
     def screenshot(self, max_width, quality):
         return JPEG, {"mouse_x": 0.25, "mouse_y": 0.5}
 
@@ -69,10 +71,19 @@ def main() -> int:
                                 text=True, timeout=120, env=dict(os.environ))
         print(result.stdout, result.stderr)
         assert result.returncode == 0, "the phone check crashed"
-        errors = json.loads(result.stdout.strip().splitlines()[-1])["errors"]
-        assert errors == [], errors
+        seen = json.loads(result.stdout.strip().splitlines()[-1])
+        assert seen["errors"] == [], seen["errors"]
         did = server.desktop.did
         assert did[0] == ("click", 480, 540, "left", 1), did     # the tap landed where the finger was
+        assert seen["zoomText"].startswith(("2", "3", "4", "5")), seen  # pinching zoomed in
+        clicks = [d for d in did if d[0] == "click"]
+        want = (seen["zoomedTap"]["x"] * 1920, seen["zoomedTap"]["y"] * 1080)
+        assert len(clicks) == 2 and abs(clicks[1][1] - want[0]) <= 3 and abs(clicks[1][2] - want[1]) <= 3, \
+            (clicks, want)                                        # zoomed in, taps still land right
+        assert 0.3 < seen["zoomedTap"]["x"] < 0.5, seen          # (and it really was zoomed)
+        assert seen["zoomGone"], seen
+        assert ("keys", ["ctrl", "c"]) in did or ("keys", ["command", "c"]) in did, did
+        assert seen["clip"] == "hello from the computer", seen
         assert any(d[0] == "scroll" and d[1] < 0 for d in did), did  # dragging up scrolls down
         assert ("keys", ["enter"]) in did, did
         assert server.bridge.asked == ["close calculator"]

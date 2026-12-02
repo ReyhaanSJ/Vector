@@ -16,6 +16,7 @@ Safety:
 
 from __future__ import annotations
 
+import hashlib
 import hmac
 import io
 import ipaddress
@@ -42,6 +43,8 @@ PORT = 47617
 ASSETS = Path(__file__).parent / "assets"
 STATE_FILE = HOME_DIR / "remote.json"
 MAX_SCREEN_WIDTH = 1600
+MAX_ZOOMED_WIDTH = 2560       # pinched in on the phone: send more detail
+MAX_CLIPBOARD = 100_000
 LOCKOUT_ATTEMPTS = 20         # wrong keys from one address...
 LOCKOUT_SECONDS = 300         # ...lock it out for this long
 
@@ -250,6 +253,11 @@ class Desktop:
     def keys(self, combo: list[str]) -> None:
         self.gui.hotkey(*combo)
 
+    def clipboard(self) -> str:
+        import pyperclip
+
+        return pyperclip.paste() or ""
+
 
 ALLOWED_KEYS = {"enter", "esc", "backspace", "tab", "space", "up", "down", "left", "right",
                 "home", "end", "pageup", "pagedown", "delete", "ctrl", "alt", "shift", "command",
@@ -431,7 +439,9 @@ class _Handler(BaseHTTPRequestHandler):
         elif path == "/api/screen":
             query = parse_qs(urlparse(self.path).query)
             try:
-                width = max(320, min(int((query.get("w") or ["1280"])[0]), MAX_SCREEN_WIDTH))
+                zoomed = (query.get("zoom") or ["0"])[0] == "1"
+                width = max(320, min(int((query.get("w") or ["1280"])[0]),
+                                     MAX_ZOOMED_WIDTH if zoomed else MAX_SCREEN_WIDTH))
                 quality = max(30, min(int((query.get("q") or ["60"])[0]), 85))
             except ValueError:
                 width, quality = 1280, 60
@@ -441,7 +451,26 @@ class _Handler(BaseHTTPRequestHandler):
                 log.exception("screenshot failed")
                 self._json({"error": f"Couldn't capture the screen: {exc}"}, 500)
                 return
-            self._send(200, jpeg, "image/jpeg", {"X-Mouse": f"{info['mouse_x']},{info['mouse_y']}"})
+            # The phone says which picture it already has; if the screen hasn't changed, say so
+            # instead of sending the same picture again (saves Wi-Fi and the phone's battery).
+            frame = hashlib.blake2b(jpeg, digest_size=8).hexdigest()
+            headers = {"X-Mouse": f"{info['mouse_x']},{info['mouse_y']}", "X-Frame": frame}
+            if (query.get("last") or [""])[0] == frame:
+                self.send_response(204)
+                for name, value in headers.items():
+                    self.send_header(name, value)
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            self._send(200, jpeg, "image/jpeg", headers)
+        elif path == "/api/clipboard":
+            try:
+                text = self.owner.desktop.clipboard()
+            except Exception as exc:
+                self._json({"error": f"Couldn't read the computer's clipboard: {exc}"}, 500)
+                return
+            self._json({"text": text[:MAX_CLIPBOARD], "cut": len(text) > MAX_CLIPBOARD})
         else:
             self._json({"error": "not found"}, 404)
 
