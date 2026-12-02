@@ -392,6 +392,7 @@
               scale: view.scale, tx: view.tx, ty: view.ty };
   }
   wrap.addEventListener("pointerdown", (ev) => {
+    try { wrap.setPointerCapture(ev.pointerId); } catch (e) {}  // lifting off the picture still counts
     fingers.set(ev.pointerId, local(ev));
     if (fingers.size === 2) {               // a second finger: it's a pinch, not a click
       if (touch) clearTimeout(touch.timer);
