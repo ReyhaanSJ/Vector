@@ -51,6 +51,17 @@ const { chromium, devices } = require('playwright');
   const clip = await page.inputValue('#clipText');
   await page.screenshot({ path: out + '/phone-1c-clipboard.png' });
   await page.click('#clipClose');
+  // trackpad: dragging moves the mouse from where it was; a tap clicks there
+  await page.click('#padBtn');
+  const b2 = await page.locator('#screen').boundingBox();
+  await page.mouse.move(b2.x + b2.width * 0.5, b2.y + b2.height * 0.5);
+  await page.mouse.down();
+  await page.mouse.move(b2.x + b2.width * 0.6, b2.y + b2.height * 0.5, { steps: 6 });
+  await page.mouse.up();
+  await page.waitForTimeout(500);
+  await page.touchscreen.tap(b2.x + 20, b2.y + 20);
+  await page.waitForTimeout(300);
+  await page.click('#padBtn');
   await page.fill('#ask', 'close calculator');
   await page.click('#send');
   await page.waitForSelector('.allow', { timeout: 5000 });

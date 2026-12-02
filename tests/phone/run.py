@@ -35,9 +35,14 @@ JPEG = buf.getvalue()
 
 class Desk(FakeDesktop):
     copied = "hello from the computer"
+    mouse = (0.25, 0.5)
 
     def screenshot(self, max_width, quality):
-        return JPEG, {"mouse_x": 0.25, "mouse_y": 0.5}
+        return JPEG, {"mouse_x": self.mouse[0], "mouse_y": self.mouse[1]}
+
+    def move(self, x, y):
+        super().move(x, y)
+        self.mouse = (x / 1920, y / 1080)
 
 
 class Bridge(FakeBridge):
@@ -78,12 +83,15 @@ def main() -> int:
         assert seen["zoomText"].startswith(("2", "3", "4", "5")), seen  # pinching zoomed in
         clicks = [d for d in did if d[0] == "click"]
         want = (seen["zoomedTap"]["x"] * 1920, seen["zoomedTap"]["y"] * 1080)
-        assert len(clicks) == 2 and abs(clicks[1][1] - want[0]) <= 3 and abs(clicks[1][2] - want[1]) <= 3, \
+        assert len(clicks) == 3 and abs(clicks[1][1] - want[0]) <= 3 and abs(clicks[1][2] - want[1]) <= 3, \
             (clicks, want)                                        # zoomed in, taps still land right
         assert 0.3 < seen["zoomedTap"]["x"] < 0.5, seen          # (and it really was zoomed)
         assert seen["zoomGone"], seen
         assert ("keys", ["ctrl", "c"]) in did or ("keys", ["command", "c"]) in did, did
         assert seen["clip"] == "hello from the computer", seen
+        moves = [d for d in did if d[0] == "move"]
+        assert moves and abs(moves[-1][1] - 787) <= 10 and moves[-1][2] == 540, moves  # 0.25 -> 0.41
+        assert clicks[2][1:3] == moves[-1][1:3], (clicks, moves)   # the trackpad tap clicked there
         assert any(d[0] == "scroll" and d[1] < 0 for d in did), did  # dragging up scrolls down
         assert ("keys", ["enter"]) in did, did
         assert server.bridge.asked == ["close calculator"]

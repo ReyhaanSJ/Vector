@@ -33,6 +33,7 @@ Now **VECTOR** is on your Home Screen. Open it any time VECTOR is running on you
 | **Right-click** | Hold your finger down for half a second. |
 | **Scroll** | Drag up or down on the picture. |
 | **Zoom in** | Pinch with two fingers to zoom in on small things (up to 5×). While zoomed, drag with one finger to move around; taps still click exactly where your finger is. Tap **Reset** (top left) to zoom back out. |
+| **Trackpad** | Tap **🖱 Trackpad** to move the mouse like a laptop trackpad: drag your finger anywhere on the picture to move the mouse (good for menus that open when you point at them), tap to click where the mouse is, hold to right-click. Tap it again to go back to tapping where you point. |
 | **Look without clicking** | Tap **👁 View**, so taps don't click anything. |
 | **Type on the computer** | Tap **⌨ Type**, write your text, then **Type** (or **Type + Enter**). |
 | **Keys** | **Esc**, **Enter**, **⌫**, **Tab**, arrows, play/pause and volume, in the row under the picture (swipe it sideways for more). |

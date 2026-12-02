@@ -156,6 +156,7 @@
   </div>
   <div class="keys" id="keys">
     <button class="key" id="viewOnly" title="Look without clicking">&#128065; View</button>
+    <button class="key" id="padBtn" title="Move the mouse like a laptop trackpad">&#128433; Trackpad</button>
     <button class="key" id="typeBtn">&#9000; Type</button>
     <button class="key" id="clipBtn" title="See the text copied on your computer">&#128203; Copied text</button>
     <button class="key" data-keys="esc">Esc</button>
@@ -302,7 +303,9 @@
           previousUrl = url;
         }
         $("screenNote").classList.add("hidden");
-        if (mouse.length === 2 && !isNaN(mouse[0])) { mouseAt = mouse; placeCursor(); }
+        if (mouse.length === 2 && !isNaN(mouse[0]) && !(touch && touch.pad) && !moving) {
+          mouseAt = mouse; placeCursor();
+        }
         if (!state.connected) setStatus(true, state.name ? "Connected to " + state.name : "Connected");
         frames++;
         const now = performance.now();
@@ -397,14 +400,17 @@
       return;
     }
     if (fingers.size > 2 || pinch) return;
-    const p = spot(ev);
-    touch = { x: ev.clientX, y: ev.clientY, p, moved: false, scrolled: 0, long: false,
-              tx: view.tx, ty: view.ty, viewOnly: state.viewOnly };
+    let p = spot(ev);
+    const pad = state.trackpad && !state.viewOnly;
+    if (pad) p = mouseSpot();               // trackpad: clicks go where the mouse already is
+    touch = { x: ev.clientX, y: ev.clientY, p, moved: false, scrolled: 0, long: false, pad,
+              tx: view.tx, ty: view.ty, viewOnly: state.viewOnly, from: mouseAt ? [...mouseAt] : [0.5, 0.5] };
     if (state.viewOnly) return;
     touch.timer = setTimeout(() => {
       if (!touch || touch.moved || !touch.p) return;
       touch.long = true;
       if (navigator.vibrate) navigator.vibrate(15);
+      if (touch.pad) touch.p = mouseSpot();
       ripple(touch.p, true);
       post("/api/click", { x: touch.p.x, y: touch.p.y, button: "right" });
     }, 550);
@@ -426,7 +432,15 @@
     const dx = ev.clientX - touch.x, dy = ev.clientY - touch.y;
     if (!touch.moved && Math.hypot(dx, dy) > 12) touch.moved = true;
     if (!touch.moved) return;
-    if (view.scale > 1) {                   // zoomed in: dragging moves around the picture
+    if (touch.pad) {                        // trackpad: the finger moves the mouse
+      const a = drawn();
+      if (!a) return;
+      const speed = 1.6 / view.scale;
+      mouseAt = [Math.max(0, Math.min(touch.from[0] + dx * speed / a.w, 1)),
+                 Math.max(0, Math.min(touch.from[1] + dy * speed / a.h, 1))];
+      placeCursor();
+      sendMove();
+    } else if (view.scale > 1) {                   // zoomed in: dragging moves around the picture
       view.tx = touch.tx + dx; view.ty = touch.ty + dy;
       paintView();
     } else if (!touch.viewOnly) {           // otherwise dragging scrolls the computer
@@ -442,6 +456,7 @@
     }
     if (!touch) return;
     clearTimeout(touch.timer);
+    if (touch.pad && !touch.moved && !touch.long) touch.p = mouseSpot();
     if (!touch.moved && !touch.long && touch.p && !touch.viewOnly) {
       ripple(touch.p, false);
       post("/api/click", { x: touch.p.x, y: touch.p.y, button: "left" });
@@ -456,6 +471,24 @@
     touch = null;
   });
   addEventListener("resize", () => paintView());
+
+  // Trackpad helpers: where the mouse is (as a tap would be), and sending moves without a backlog.
+  function mouseSpot() {
+    const a = drawn(), m = mouseAt || [0.5, 0.5];
+    return a ? { x: m[0], y: m[1], px: a.x + m[0] * a.w, py: a.y + m[1] * a.h } : null;
+  }
+  let moving = false, moveAgain = false;
+  async function sendMove() {
+    if (moving) { moveAgain = true; return; }
+    moving = true;
+    await post("/api/move", { x: mouseAt[0], y: mouseAt[1] });
+    moving = false;
+    if (moveAgain) { moveAgain = false; sendMove(); }
+  }
+  $("padBtn").addEventListener("click", () => {
+    state.trackpad = !state.trackpad;
+    $("padBtn").classList.toggle("on", state.trackpad);
+  });
   wrap.addEventListener("contextmenu", (ev) => ev.preventDefault());
 
   // -- keys, typing, big view --
