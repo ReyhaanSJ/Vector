@@ -270,6 +270,17 @@ ALLOWED_KEYS = {"enter", "esc", "backspace", "tab", "space", "up", "down", "left
 
 
 # -- the web server -------------------------------------------------------------------------------
+class _Server(ThreadingHTTPServer):
+    # On Windows, SO_REUSEADDR lets a second program take the same port without an error, so a
+    # second VECTOR (or anything else) could quietly share it. Ask Windows for the port alone.
+    allow_reuse_address = os.name != "nt"
+
+    def server_bind(self):
+        if os.name == "nt" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
 class Remote:
     """Serves the phone app. `app` is anything with ask(text), stop(), answer(bool)
     (VectorApp provides them through RemoteBridge)."""
@@ -309,10 +320,10 @@ class Remote:
             owner = remote
 
         try:
-            self.server = ThreadingHTTPServer((self.host, self.port), Handler)
+            self.server = _Server((self.host, self.port), Handler)
         except OSError as exc:
             self.error = (f"Port {self.port} is already in use, so the phone remote can't start. "
-                          "Is another VECTOR running?" if getattr(exc, "errno", 0) in (48, 98, 10048)
+                          "Is another VECTOR running?" if getattr(exc, "errno", 0) in (48, 98, 10048, 10013)
                           else f"The phone remote couldn't start: {exc}")
             return False
         self.server.daemon_threads = True
