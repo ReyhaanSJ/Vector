@@ -256,7 +256,10 @@ class Desktop:
     def clipboard(self) -> str:
         import pyperclip
 
-        return pyperclip.paste() or ""
+        try:
+            return pyperclip.paste() or ""
+        except pyperclip.PyperclipException as exc:  # e.g. Linux without xclip
+            raise RuntimeError("this computer has no clipboard tool VECTOR can use") from exc
 
 
 ALLOWED_KEYS = {"enter", "esc", "backspace", "tab", "space", "up", "down", "left", "right",
